@@ -6,3 +6,6 @@ Widget/Info.plist
 Widget/Widget.entitlements
 build/
 .DS_Store
+preview.png
+render
+smoke
