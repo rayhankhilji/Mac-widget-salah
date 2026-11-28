@@ -142,31 +142,34 @@ struct MediumView: View {
                         .font(.system(size: 32, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                     Spacer(minLength: 0)
-                    Countdown(entry: entry, target: next.jamaah)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(gold)
+                    HStack(spacing: 4) {
+                        Text("in")
+                        Countdown(entry: entry, target: next.jamaah)
+                    }
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(gold)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: 92, alignment: .leading)
             }
-            VStack(spacing: 6) {
+            VStack(spacing: 0) {
                 HStack(spacing: 2) {
                     ForEach(entry.rows, id: \.self) { prayer in
-                        VStack(spacing: 4) {
+                        VStack(spacing: 8) {
                             Text(prayer.name)
                                 .font(.system(size: 10, weight: .semibold))
                             Text(Clock.time(prayer.begins))
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .opacity(0.6)
                             Text(Clock.time(prayer.jamaah))
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.system(size: 13, weight: .bold))
                         }
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 12)
                         .background(Color.white.opacity(prayer == entry.next ? 0.16 : 0),
                                     in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
