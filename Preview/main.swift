@@ -1,25 +1,34 @@
 import AppKit
 import SwiftUI
 
-// Renders the real widget views, with today's live times, to preview.png.
+// Renders the real widget views, with today's live times, to preview.png:
+// one row for each time of day.
+drawsStaticCountdown = true
 let now = Date()
-let entry = SalahEntry(date: now, days: try await PrayerStore.fetch(now: now))
+let days = try await PrayerStore.fetch(now: now)
+let key = Clock.key(for: now)
 
-@MainActor func card<V: View>(_ view: V, width: CGFloat) -> some View {
+@MainActor func card<V: View>(_ view: V, _ entry: SalahEntry, width: CGFloat) -> some View {
     view
         .foregroundStyle(.white)
         .padding(16)
         .frame(width: width, height: 170)
-        .background(WidgetBackground())
+        .background(WidgetBackground(sky: entry.sky))
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
 }
 
-let sheet = HStack(spacing: 28) {
-    card(SmallView(entry: entry), width: 170)
-    card(MediumView(entry: entry), width: 364)
+let sheet = VStack(spacing: 28) {
+    ForEach(["06:40", "12:20", "16:01", "21:15"], id: \.self) { time in
+        let entry = SalahEntry(date: Clock.date(key: key, time: time) ?? now, days: days)
+        HStack(spacing: 28) {
+            card(NextView(entry: entry), entry, width: 170)
+            card(ListView(entry: entry), entry, width: 170)
+            card(MediumView(entry: entry), entry, width: 364)
+        }
+    }
 }
-.padding(36)
-.background(Color(red: 0.55, green: 0.62, blue: 0.70))
+.padding(40)
+.background(Color(red: 0.86, green: 0.87, blue: 0.89))
 
 let renderer = ImageRenderer(content: sheet)
 renderer.scale = 2

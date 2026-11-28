@@ -18,7 +18,7 @@ struct Provider: TimelineProvider {
     }
 
     /// The system wakes this once a day. We hand it every moment the widget needs to
-    /// change for the next two days (after each jamā'ah, and at midnight), then exit.
+    /// change for the next two days (each prayer starting, each jamā'ah, midnight), then exit.
     func getTimeline(in context: Context, completion: @escaping (Timeline<SalahEntry>) -> Void) {
         Task {
             let now = Date()
@@ -35,7 +35,7 @@ struct Provider: TimelineProvider {
             var moments: Set<Date> = [now, midnight, Clock.day(now, plus: 2)]
             for offset in 0...1 {
                 let key = Clock.key(for: Clock.day(now, plus: offset))
-                for prayer in days[key]?.prayers ?? [] { moments.insert(prayer.jamaah) }
+                if let day = days[key] { moments.formUnion(SalahEntry.moments(in: day)) }
             }
             let entries = moments.filter { $0 >= now }.sorted().map { SalahEntry(date: $0, days: days) }
             completion(Timeline(entries: entries, policy: .after(midnight.addingTimeInterval(5 * 60))))
@@ -43,16 +43,34 @@ struct Provider: TimelineProvider {
     }
 }
 
-// MARK: - Widget
+// MARK: - Widgets
 
-@main
-struct SalahWidget: Widget {
+struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "SalahWidget", provider: Provider()) { entry in
-            SalahWidgetView(entry: entry)
+            SalahWidgetView(entry: entry, style: .today)
         }
-        .configurationDisplayName("Masjid Al-Falah")
-        .description("Today's prayer and jamā'ah times from Masjid Al-Falah, Ilford.")
+        .configurationDisplayName("Al-Falah Today")
+        .description("The day's prayer and jamā'ah times at Masjid Al-Falah, Ilford.")
         .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+struct NextWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "SalahNext", provider: Provider()) { entry in
+            SalahWidgetView(entry: entry, style: .next)
+        }
+        .configurationDisplayName("Al-Falah Next Prayer")
+        .description("The next jamā'ah at Masjid Al-Falah, Ilford, with a countdown.")
+        .supportedFamilies([.systemSmall])
+    }
+}
+
+@main
+struct SalahWidgets: WidgetBundle {
+    var body: some Widget {
+        TodayWidget()
+        NextWidget()
     }
 }
