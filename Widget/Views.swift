@@ -160,7 +160,7 @@ private struct Row: View {
                     .frame(width: 44, alignment: .trailing)
             }
             Text(Clock.time(prayer.jamaah))
-                .frame(width: showsBegins ? 52 : nil, alignment: .trailing)
+                .frame(width: showsBegins ? 60 : nil, alignment: .trailing)
         }
         .font(.system(size: 13, weight: isNext ? .semibold : .regular))
         .monospacedDigit()
@@ -255,14 +255,14 @@ struct MediumView: View {
                     caps(dateLine(entry))
                     Spacer(minLength: 4)
                     caps("Begins").frame(width: 44, alignment: .trailing)
-                    caps("Jamā'ah").frame(width: 52, alignment: .trailing)
+                    caps("Jamā'ah").frame(width: 60, alignment: .trailing)
                 }
                 ForEach(entry.rows, id: \.self) { prayer in
                     Spacer(minLength: 0)
                     Row(entry: entry, prayer: prayer, showsBegins: true)
                 }
             }
-            .frame(width: 176)
+            .frame(width: 184)
         }
     }
 }
