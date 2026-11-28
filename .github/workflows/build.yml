@@ -12,7 +12,7 @@ jobs:
       - name: Generate Xcode project
         run: brew install xcodegen && xcodegen generate
       - name: Build
-        run: xcodebuild -project SalahWidget.xcodeproj -scheme SalahWidget -configuration Release -derivedDataPath build build
+        run: xcodebuild -project SalahWidget.xcodeproj -scheme SalahWidget -configuration Release -derivedDataPath build ONLY_ACTIVE_ARCH=NO build
       - name: Inspect and package
         run: |
           APP=build/Build/Products/Release/SalahWidget.app
