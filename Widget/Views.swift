@@ -26,19 +26,11 @@ struct SalahEntry: TimelineEntry {
     /// The next jamā'ah still to come.
     var next: Prayer? { rows.first { $0.jamaah > date } }
 
-    var sky: Sky {
-        guard let today, let fajr = today.prayers.first, today.prayers.count == 5,
-              let sunrise = Clock.date(key: today.key, time: today.sunrise) else { return .night }
-        if date < fajr.begins { return .night }
-        if date < sunrise { return .dawn }
-        if date < today.prayers[3].begins { return .day }
-        if date < today.prayers[4].begins { return .dusk }
-        return .night
-    }
-
     /// Every moment in the day at which the widget looks different.
     static func moments(in day: PrayerDay) -> [Date] {
+        // Each prayer starting, each jamā'ah, sunrise, and every hour so the light moves.
         day.prayers.flatMap { [$0.begins, $0.jamaah] }
+            + (0..<24).compactMap { Clock.date(key: day.key, time: "\($0):00") }
             + [Clock.date(key: day.key, time: day.sunrise)].compactMap { $0 }
     }
 
@@ -59,27 +51,164 @@ struct SalahEntry: TimelineEntry {
 
 /// The background follows the light outside the masjid.
 enum Sky {
-    case night, dawn, day, dusk
+    case night, dawn, day, golden, dusk
 
     var colors: [Color] {
-        func rgb(_ hex: UInt32) -> Color {
-            Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
-                  blue: Double(hex & 0xFF) / 255)
-        }
         switch self {
-        case .night: return [rgb(0x060A1C), rgb(0x10183A), rgb(0x1B2552)]
-        case .dawn: return [rgb(0x141A48), rgb(0x4B3F7C), rgb(0xB06F7C)]
-        case .day: return [rgb(0x1B5AA6), rgb(0x3D82CC), rgb(0x62A4E2)]
-        case .dusk: return [rgb(0x181A4A), rgb(0x6A3D78), rgb(0xCB6A52)]
+        case .night: return [rgb(0x050816), rgb(0x0D1433), rgb(0x1A2450)]
+        case .dawn: return [rgb(0x121742), rgb(0x44397A), rgb(0xA4667C)]
+        case .day: return [rgb(0x164E99), rgb(0x3378C6), rgb(0x5C9EDD)]
+        case .golden: return [rgb(0x1D3F86), rgb(0x4A66A8), rgb(0x9A7E9C)]
+        case .dusk: return [rgb(0x15163F), rgb(0x5E3672), rgb(0xC0624E)]
         }
     }
 }
 
+private func rgb(_ hex: UInt32, _ opacity: Double = 1) -> Color {
+    Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+          blue: Double(hex & 0xFF) / 255).opacity(opacity)
+}
+
+extension SalahEntry {
+    var sky: Sky {
+        guard let today, let sunrise = Clock.date(key: today.key, time: today.sunrise),
+              today.prayers.count == 5 else { return .night }
+        let prayers = today.prayers
+        if date < prayers[0].begins { return .night }
+        if date < sunrise { return .dawn }
+        if date < prayers[2].begins { return .day }
+        if date < prayers[3].begins { return .golden }
+        if date < prayers[4].begins { return .dusk }
+        return .night
+    }
+
+    /// How far the sun is through its day, 0 at sunrise and 1 at sunset.
+    var daylight: Double {
+        guard let today, let sunrise = Clock.date(key: today.key, time: today.sunrise),
+              today.prayers.count == 5 else { return 0.5 }
+        let length = today.prayers[3].begins.timeIntervalSince(sunrise)
+        return length > 0 ? min(max(date.timeIntervalSince(sunrise) / length, 0), 1) : 0.5
+    }
+}
+
+/// A sky gradient, with a soft light where the sun is and stars at night.
 struct WidgetBackground: View {
-    let sky: Sky
+    let entry: SalahEntry
+
+    private static let stars: [(x: Double, y: Double, size: Double, glow: Double)] = [
+        (0.08, 0.12, 1.4, 0.50), (0.21, 0.31, 1.0, 0.30), (0.33, 0.09, 1.2, 0.40), (0.46, 0.22, 0.9, 0.25),
+        (0.58, 0.07, 1.5, 0.55), (0.69, 0.27, 1.0, 0.30), (0.79, 0.13, 1.2, 0.45), (0.92, 0.24, 0.9, 0.30),
+        (0.14, 0.52, 0.9, 0.22), (0.39, 0.44, 1.1, 0.25), (0.63, 0.50, 0.9, 0.20), (0.87, 0.46, 1.2, 0.30),
+        (0.27, 0.68, 0.8, 0.16), (0.74, 0.70, 0.9, 0.16), (0.52, 0.80, 0.8, 0.12), (0.95, 0.64, 0.8, 0.14),
+    ]
+
+    private var light: (color: Color, center: UnitPoint, reach: Double) {
+        let sun = UnitPoint(x: 0.08 + 0.84 * entry.daylight, y: 1.0 - 1.1 * sin(.pi * entry.daylight))
+        switch entry.sky {
+        case .night: return (rgb(0x8FA4FF, 0.16), UnitPoint(x: 0.85, y: -0.1), 1.2)
+        case .dawn: return (rgb(0xFF9E74, 0.55), UnitPoint(x: 0.1, y: 1.08), 1.0)
+        case .day: return (rgb(0xFFF4D2, 0.30), sun, 0.95)
+        case .golden: return (rgb(0xFFB56B, 0.48), sun, 1.0)
+        case .dusk: return (rgb(0xFF7F4D, 0.55), UnitPoint(x: 0.9, y: 1.08), 1.0)
+        }
+    }
 
     var body: some View {
-        LinearGradient(colors: sky.colors, startPoint: .top, endPoint: .bottom)
+        GeometryReader { geo in
+            ZStack {
+                LinearGradient(colors: entry.sky.colors, startPoint: .top, endPoint: .bottom)
+                if entry.sky == .night {
+                    ForEach(Array(Self.stars.enumerated()), id: \.offset) { _, star in
+                        Circle()
+                            .fill(Color.white.opacity(star.glow))
+                            .frame(width: star.size, height: star.size)
+                            .position(x: star.x * geo.size.width, y: star.y * geo.size.height)
+                    }
+                }
+                RadialGradient(colors: [light.color, light.color.opacity(0)], center: light.center,
+                               startRadius: 0, endRadius: geo.size.height * light.reach)
+            }
+        }
+    }
+}
+
+// MARK: - Icons
+
+/// One hand-drawn icon per prayer, telling the story of the sun through the day:
+/// rising, overhead, lowering, setting, and gone.
+struct PrayerIcon: View {
+    /// 0 Fajr, 1 Dhuhr, 2 Asr, 3 Maghrib, 4 Isha
+    let index: Int
+
+    var body: some View {
+        GeometryReader { geo in
+            let scale = min(geo.size.width, geo.size.height) / 24
+            let transform = CGAffineTransform(scaleX: scale, y: scale)
+            ZStack {
+                lines.applying(transform)
+                    .stroke(style: StrokeStyle(lineWidth: 1.5 * scale, lineCap: .round, lineJoin: .round))
+                solids.applying(transform).fill()
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+
+    private func rays(_ path: inout Path, around center: CGPoint, from inner: Double, to outer: Double,
+                      degrees: [Double]) {
+        for degree in degrees {
+            let angle = degree * .pi / 180
+            path.move(to: CGPoint(x: center.x + cos(angle) * inner, y: center.y + sin(angle) * inner))
+            path.addLine(to: CGPoint(x: center.x + cos(angle) * outer, y: center.y + sin(angle) * outer))
+        }
+    }
+
+    private func line(_ path: inout Path, y: Double, from: Double, to: Double) {
+        path.move(to: CGPoint(x: from, y: y))
+        path.addLine(to: CGPoint(x: to, y: y))
+    }
+
+    private var lines: Path {
+        var path = Path()
+        switch index {
+        case 0: // Sun half-risen over the horizon, first rays.
+            let center = CGPoint(x: 12, y: 17.5)
+            path.addArc(center: center, radius: 4.5, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+            rays(&path, around: center, from: 7.5, to: 10, degrees: [-150, -90, -30])
+            line(&path, y: 17.5, from: 2.5, to: 21.5)
+        case 1: // Sun overhead.
+            let center = CGPoint(x: 12, y: 12)
+            path.addEllipse(in: CGRect(x: 8, y: 8, width: 8, height: 8))
+            rays(&path, around: center, from: 7, to: 9.5, degrees: [0, 45, 90, 135, 180, 225, 270, 315])
+        case 2: // Sun lowering towards the horizon.
+            let center = CGPoint(x: 12, y: 10.5)
+            path.addEllipse(in: CGRect(x: 8.5, y: 7, width: 7, height: 7))
+            rays(&path, around: center, from: 6, to: 8, degrees: [180, 225, 270, 315, 0])
+            line(&path, y: 20.5, from: 4, to: 20)
+        case 3: // Sun sinking, its light on the water.
+            path.addArc(center: CGPoint(x: 12, y: 13), radius: 5, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+            line(&path, y: 13, from: 2.5, to: 21.5)
+            line(&path, y: 16.75, from: 6.5, to: 17.5)
+            line(&path, y: 20.5, from: 10, to: 14)
+        default: // Crescent moon.
+            let moon = Path(ellipseIn: CGRect(x: 3.5, y: 5.5, width: 15, height: 15))
+            path = moon.subtracting(Path(ellipseIn: CGRect(x: 8.2, y: 2.6, width: 13.5, height: 13.5)))
+        }
+        return path
+    }
+
+    private var solids: Path {
+        var path = Path()
+        guard index == 4 else { return path }
+        // A four-pointed star beside the moon.
+        let center = CGPoint(x: 17.6, y: 7.2)
+        for step in 0..<8 {
+            let angle = Double(step) * .pi / 4 - .pi / 2
+            let radius = step % 2 == 0 ? 3.2 : 0.95
+            let point = CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius)
+            if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        path.closeSubpath()
+        return path
     }
 }
 
@@ -91,27 +220,30 @@ var drawsStaticCountdown = false
 private func caps(_ text: String) -> some View {
     Text(text.uppercased())
         .font(.system(size: 9.5, weight: .semibold))
-        .tracking(0.6)
+        .tracking(0.7)
         .opacity(0.55)
 }
 
-/// Name, jamā'ah time and countdown for the next prayer.
+/// Icon, name, jamā'ah time and countdown for the next prayer.
 private struct Hero: View {
     let entry: SalahEntry
     let next: Prayer
-    var timeSize: CGFloat = 46
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(next.name)
-                .font(.system(size: 15, weight: .semibold))
+            HStack(spacing: 6) {
+                PrayerIcon(index: entry.rows.firstIndex(of: next) ?? 0)
+                    .frame(width: 18, height: 18)
+                Text(next.name)
+                    .font(.system(size: 17, weight: .medium, design: .serif))
+            }
             Text(Clock.time(next.jamaah))
-                .font(.system(size: timeSize, weight: .light))
-                .tracking(-1)
-                .padding(.top, -2)
+                .font(.system(size: 46, weight: .light))
+                .tracking(-1.2)
+                .padding(.top, -1)
             countdown
-                .font(.system(size: 12))
-                .opacity(0.7)
+                .font(.system(size: 12, weight: .medium))
+                .opacity(0.8)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
@@ -127,16 +259,21 @@ private struct Hero: View {
     }
 }
 
-/// Five quiet marks for the day's prayers; the bright one is next.
+private func emphasis(_ prayer: Prayer, in entry: SalahEntry) -> Double {
+    prayer == entry.next ? 1 : prayer.jamaah <= entry.date ? 0.36 : 0.76
+}
+
+/// The day at a glance: five icons, the bright one is next.
 private struct DayTrack: View {
     let entry: SalahEntry
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(entry.rows, id: \.self) { prayer in
-                Capsule()
-                    .fill(Color.white.opacity(prayer == entry.next ? 1 : prayer.jamaah <= entry.date ? 0.18 : 0.38))
-                    .frame(height: 3)
+        HStack(spacing: 0) {
+            ForEach(Array(entry.rows.enumerated()), id: \.offset) { index, prayer in
+                if index > 0 { Spacer(minLength: 0) }
+                PrayerIcon(index: index)
+                    .frame(width: 15, height: 15)
+                    .opacity(emphasis(prayer, in: entry))
             }
         }
     }
@@ -144,28 +281,31 @@ private struct DayTrack: View {
 
 private struct Row: View {
     let entry: SalahEntry
+    let index: Int
     let prayer: Prayer
     var showsBegins = false
 
     var body: some View {
         let isNext = prayer == entry.next
-        let isPast = prayer.jamaah <= entry.date
         HStack(spacing: 0) {
+            PrayerIcon(index: index)
+                .frame(width: 14, height: 14)
+                .padding(.trailing, 8)
             Text(prayer.name)
             Spacer(minLength: 4)
             if showsBegins {
                 Text(Clock.time(prayer.begins))
-                    .opacity(isNext ? 0.7 : 0.75)
                     .fontWeight(.regular)
+                    .opacity(0.72)
                     .frame(width: 44, alignment: .trailing)
             }
             Text(Clock.time(prayer.jamaah))
-                .frame(width: showsBegins ? 60 : nil, alignment: .trailing)
+                .frame(width: showsBegins ? 58 : nil, alignment: .trailing)
         }
         .font(.system(size: 13, weight: isNext ? .semibold : .regular))
         .monospacedDigit()
         .lineLimit(1)
-        .opacity(isNext ? 1 : isPast ? 0.38 : 0.78)
+        .opacity(emphasis(prayer, in: entry))
     }
 }
 
@@ -189,15 +329,12 @@ struct NextView: View {
         VStack(alignment: .leading, spacing: 0) {
             if let next = entry.next {
                 Hero(entry: entry, next: next)
+                Text("Begins \(Clock.time(next.begins))")
+                    .font(.system(size: 11))
+                    .opacity(0.55)
+                    .padding(.top, 1)
                 Spacer(minLength: 0)
                 DayTrack(entry: entry)
-                HStack {
-                    Text("Begins").opacity(0.6)
-                    Spacer()
-                    Text(Clock.time(next.begins)).monospacedDigit()
-                }
-                .font(.system(size: 12))
-                .padding(.top, 10)
             }
         }
     }
@@ -214,9 +351,9 @@ struct ListView: View {
                 Spacer()
                 caps("Jamā'ah")
             }
-            ForEach(entry.rows, id: \.self) { prayer in
+            ForEach(Array(entry.rows.enumerated()), id: \.offset) { index, prayer in
                 Spacer(minLength: 0)
-                Row(entry: entry, prayer: prayer)
+                Row(entry: entry, index: index, prayer: prayer)
             }
         }
     }
@@ -227,7 +364,7 @@ struct MediumView: View {
     let entry: SalahEntry
 
     var body: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 0) {
                 if let next = entry.next {
                     Hero(entry: entry, next: next)
@@ -255,14 +392,14 @@ struct MediumView: View {
                     caps(dateLine(entry))
                     Spacer(minLength: 4)
                     caps("Begins").frame(width: 44, alignment: .trailing)
-                    caps("Jamā'ah").frame(width: 60, alignment: .trailing)
+                    caps("Jamā'ah").frame(width: 58, alignment: .trailing)
                 }
-                ForEach(entry.rows, id: \.self) { prayer in
+                ForEach(Array(entry.rows.enumerated()), id: \.offset) { index, prayer in
                     Spacer(minLength: 0)
-                    Row(entry: entry, prayer: prayer, showsBegins: true)
+                    Row(entry: entry, index: index, prayer: prayer, showsBegins: true)
                 }
             }
-            .frame(width: 184)
+            .frame(width: 190)
         }
     }
 }
@@ -293,6 +430,6 @@ struct SalahWidgetView: View {
             }
         }
         .foregroundStyle(.white)
-        .containerBackground(for: .widget) { WidgetBackground(sky: entry.sky) }
+        .containerBackground(for: .widget) { WidgetBackground(entry: entry) }
     }
 }
