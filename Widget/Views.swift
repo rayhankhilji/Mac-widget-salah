@@ -58,7 +58,7 @@ enum Sky {
         case .night: return [rgb(0x050816), rgb(0x0D1433), rgb(0x1A2450)]
         case .dawn: return [rgb(0x121742), rgb(0x44397A), rgb(0xA4667C)]
         case .day: return [rgb(0x164E99), rgb(0x3378C6), rgb(0x5C9EDD)]
-        case .golden: return [rgb(0x1D3F86), rgb(0x4A66A8), rgb(0x9A7E9C)]
+        case .golden: return [rgb(0x173678), rgb(0x3A5AA6), rgb(0x8068A6)]
         case .dusk: return [rgb(0x15163F), rgb(0x5E3672), rgb(0xC0624E)]
         }
     }
@@ -108,7 +108,7 @@ struct WidgetBackground: View {
         case .night: return (rgb(0x8FA4FF, 0.16), UnitPoint(x: 0.85, y: -0.1), 1.2)
         case .dawn: return (rgb(0xFF9E74, 0.55), UnitPoint(x: 0.1, y: 1.08), 1.0)
         case .day: return (rgb(0xFFF4D2, 0.30), sun, 0.95)
-        case .golden: return (rgb(0xFFB56B, 0.48), sun, 1.0)
+        case .golden: return (rgb(0xFF9A6B, 0.34), sun, 0.9)
         case .dusk: return (rgb(0xFF7F4D, 0.55), UnitPoint(x: 0.9, y: 1.08), 1.0)
         }
     }
