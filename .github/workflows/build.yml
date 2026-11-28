@@ -1,0 +1,25 @@
+name: Build
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the live timetable feed still decodes
+        run: swiftc Shared/PrayerTimes.swift Tests/main.swift -o smoke && ./smoke
+      - name: Generate Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Build
+        run: xcodebuild -project SalahWidget.xcodeproj -scheme SalahWidget -configuration Release -derivedDataPath build build
+      - name: Inspect and package
+        run: |
+          APP=build/Build/Products/Release/SalahWidget.app
+          codesign -dv --entitlements - "$APP/Contents/PlugIns/SalahWidgetExtension.appex"
+          du -sh "$APP"
+          ditto -c -k --keepParent "$APP" SalahWidget.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SalahWidget
+          path: SalahWidget.zip
